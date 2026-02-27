@@ -9,6 +9,7 @@ const {
 } = require("../src/upstash");
 
 const VALID_TOKEN = "test-rest-token";
+const READONLY_TOKEN = "test-rest-token-readonly";
 
 function createStore(records) {
   return {
@@ -153,6 +154,16 @@ records.set(VALID_TOKEN, {
   createdAt: Date.now(),
   updatedAt: Date.now(),
 });
+records.set(READONLY_TOKEN, {
+  id: "2",
+  clientId: "compat-client-ro",
+  apiKey: READONLY_TOKEN,
+  apiSecret: "unused-ro",
+  tokenRole: "readonly",
+  active: true,
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
+});
 
 const store = createStore(records);
 const redis = createMockRedis();
@@ -220,4 +231,30 @@ test("is compatible with @upstash/redis request/response contract", async () => 
   assert.equal(decodeResult(pipelineResponse.body[0].result), "OK");
   assert.equal(pipelineResponse.body[1].result, 2);
   assert.equal(pipelineResponse.body[2].result, -1);
+});
+
+test("accepts object body with { command: [...] } format", async () => {
+  const setResponse = await requestAsUpstashClient("/", VALID_TOKEN, { command: ["SET", "obj:cmd:key", "v1"] });
+  assert.equal(setResponse.status, 200);
+  assert.equal(decodeResult(setResponse.body.result), "OK");
+
+  const getResponse = await requestAsUpstashClient("/", VALID_TOKEN, { command: ["GET", "obj:cmd:key"] });
+  assert.equal(getResponse.status, 200);
+  assert.equal(decodeResult(getResponse.body.result), "v1");
+});
+
+test("blocks dangerous command outside whitelist", async () => {
+  const response = await requestAsUpstashClient("/", VALID_TOKEN, ["KEYS", "*"]);
+  assert.equal(response.status, 403);
+  assert.match(response.body.error || "", /not allowed/i);
+});
+
+test("readonly token allows reads but blocks writes", async () => {
+  const writeResponse = await requestAsUpstashClient("/", READONLY_TOKEN, ["SET", "readonly:key", "x"]);
+  assert.equal(writeResponse.status, 403);
+  assert.match(writeResponse.body.error || "", /not allowed/i);
+
+  const readResponse = await requestAsUpstashClient("/", READONLY_TOKEN, ["GET", "readonly:key"]);
+  assert.equal(readResponse.status, 200);
+  assert.equal(readResponse.body.result, null);
 });

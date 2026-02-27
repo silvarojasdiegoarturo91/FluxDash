@@ -5,15 +5,16 @@ API Redis con dos modos en paralelo:
 - Modo `Upstash-like REST` (Bearer token, comandos Redis directos).
 - Modo `Legacy Gateway` (`/admin/*` + `/kv/*` con API Key + HMAC).
 
+Blueprint de auditoria y plan:
+- `docs/REPO_AUDIT_BLUEPRINT.md`
+
 ## Capacidades Del Proyecto
 
 ### 1) API Compatible Con Estilo Upstash
 
-- Ejecutar comandos Redis por URL:
-  - `GET /get/foo`
-  - `GET /set/foo/bar`
 - Ejecutar comandos Redis por body:
   - `POST /` con body `["SET","foo","bar"]`
+  - `POST /` con body `{ "command": ["SET","foo","bar"] }`
 - Ejecutar pipeline:
   - `POST /pipeline` con body `[["SET","a","1"],["GET","a"]]`
 - Ejecutar transacciones:
@@ -23,19 +24,18 @@ API Redis con dos modos en paralelo:
   - objetos se serializan a JSON string.
 - Respuestas homogéneas:
   - comando simple: `{ "result": ... }` o `{ "error": "..." }`
-  - pipeline/multi: `{ "result": [ { "result": ... } | { "error": "..." } ] }`
+  - pipeline/multi: `[ { "result": ... } | { "error": "..." } ]`
 
 ### 2) Autenticación Bearer Para Modo Upstash-like
 
-- Token de lectura/escritura: `UPSTASH_REST_TOKEN` (o `UPSTASH_TOKEN`).
-- Token read-only: `UPSTASH_READONLY_TOKEN` (o `UPSTASH_REST_READONLY_TOKEN`).
+- Token de lectura/escritura: `UPSTASH_REDIS_REST_TOKEN`.
+- Token read-only: `UPSTASH_REDIS_REST_READONLY_TOKEN`.
 - Si no defines tokens, el modo Upstash-like queda abierto (útil solo en local).
 - En `401` añade header `WWW-Authenticate: Bearer`.
 - El token read-only solo permite comandos de lectura:
-  - `ECHO`, `EXISTS`, `GET`, `HGET`, `HGETALL`, `HLEN`, `HKEYS`, `HMGET`, `HSTRLEN`, `HVALS`
-  - `INFO`, `KEYS`, `LLEN`, `LRANGE`, `MGET`, `PING`, `PTTL`, `SCAN`
-  - `SCARD`, `SISMEMBER`, `SMEMBERS`, `SRANDMEMBER`, `STRLEN`, `TIME`, `TTL`, `TYPE`
-  - `ZCARD`, `ZCOUNT`, `ZRANGE`, `ZRANK`, `ZREVRANGE`, `ZREVRANK`, `ZSCORE`
+  - `EXISTS`, `GET`, `MGET`, `PING`, `PTTL`, `TTL`, `TYPE`
+- Whitelist de comandos permitidos (full token):
+  - `DEL`, `DECR`, `DECRBY`, `EXISTS`, `EXPIRE`, `GET`, `INCR`, `INCRBY`, `MGET`, `MSET`, `PEXPIRE`, `PING`, `PTTL`, `SET`, `SETEX`, `SETNX`, `TTL`, `TYPE`
 
 ### 3) Modo Legacy: Administración De Clientes
 
